@@ -31,8 +31,8 @@ public:
         auto const& menuHandle = iSetup.getHandle(utmToken_);
         const L1TUtmTriggerMenu* menu = menuHandle.isValid() ? menuHandle.product() : nullptr;
 
-        // Final = dopo i prescale (cio' che ha davvero acceso il trigger);
-        // Initial = prima dei prescale (utile per emulare nel MC la stessa logica dei dati)
+        // Final = after prescale (what actually fired the trigger);
+        // Initial = before prescale (to emulate in the MC the same logic as in data)
         std::vector<bool> l1Decisions, l1DecisionsInitial;
         if (!l1Results.isEmpty(0)) {
             l1Decisions = l1Results.at(0, 0).getAlgoDecisionFinal();
@@ -48,7 +48,7 @@ public:
         tab->setDoc(doc_);
 
         // Fill L1 Seeds
-        // Seed assente dal menu del run -> bit = 0
+        // Seed not in the menu of the run -> bit = 0
         for (const auto& seedName : l1Seeds_) {
             uint8_t pass = 0, passInitial = 0;
             if (menu && !l1Decisions.empty()) {
@@ -68,18 +68,22 @@ public:
         // Fill HLT Paths
         for (const auto& pathName : hltPaths_) {
             uint8_t pass = 0;
-            // Cerchiamo il path (gestisce la risoluzione del nome se passi il nome completo)
+            // Look up the path (resolves the name if the full name is given)
             unsigned int index = hltNames.triggerIndex(pathName);
             
             if (index < hltNames.size()) {
                 pass = hltResults.accept(index) ? 1 : 0;
             } else {
-                // Se non lo trova, prova a cercare con wildcard parziale (es. HLT_DoubleMu3_v)
+                // Not found by exact name: match the versioned name. A name without the version
+                // suffix is matched as <name>_v<digits>, so that e.g. HLT_DoubleMu3_Trk_Tau3mu does not
+                // also match HLT_DoubleMu3_Trk_Tau3mu_NoL1Mass_v*.
+                const bool hasV = pathName.size() >= 2 && pathName.compare(pathName.size() - 2, 2, "_v") == 0;
+                const std::string prefix = hasV ? pathName : pathName + "_v";
                 for (unsigned int i = 0; i < hltNames.size(); ++i) {
-                    if (hltNames.triggerName(i).find(pathName) == 0) { // Inizia con...
-                        if (hltResults.accept(i)) pass = 1;
-                        break;
-                    }
+                    const std::string& name = hltNames.triggerName(i);
+                    if (name.compare(0, prefix.size(), prefix) != 0) continue;
+                    if (name.find_first_not_of("0123456789", prefix.size()) != std::string::npos) continue;
+                    if (hltResults.accept(i)) pass = 1;
                 }
             }
             tab->addColumnValue<uint8_t>(pathName, pass, "HLT bit: " + pathName);

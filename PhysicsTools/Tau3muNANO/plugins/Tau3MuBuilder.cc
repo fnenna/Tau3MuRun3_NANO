@@ -20,6 +20,7 @@
 #include "TMath.h"
 #include "helper.h"
 #include "diMuonResonances.h"
+#include "candIsolation.h"
 
 #include "DataFormats/MuonReco/interface/MuonChamberMatch.h"
 #include "DataFormats/MuonReco/interface/MuonSegmentMatch.h"
@@ -73,7 +74,7 @@ public:
                     const pat::Muon &m1 = muons->at(i), &m2 = muons->at(j), &m3 = muons->at(k);
                     if (m1.innerTrack().isNull() || m2.innerTrack().isNull() || m3.innerTrack().isNull()) continue;
                     if (std::abs(m1.charge() + m2.charge() + m3.charge()) != 1) continue;
-                    // Muoni duplicati (stessa traccia in due pat::Muon): stesso controllo di DsPhiPiBuilder
+                    // Duplicate muons (same track in two pat::Muon): same check as in DsPhiPiBuilder
                     if (reco::deltaR(m1, m2) < 0.01 || reco::deltaR(m1, m3) < 0.01 || reco::deltaR(m2, m3) < 0.01) continue;
                     if (std::abs(m1.eta() - m2.eta()) < 1e-6 ||
                         std::abs(m1.eta() - m3.eta()) < 1e-6 ||
@@ -92,6 +93,21 @@ public:
                         double mass_sq = std::sqrt(rt.track().p2() + 0.0111636); //Muon mass
                         p4_ref += reco::Candidate::LorentzVector(rt.track().px(), rt.track().py(), rt.track().pz(), mass_sq);
                         refit_pts.push_back(rt.track().pt());
+                    }
+
+                    // --- Per-muon refitted four-momenta (full precision) ---
+                    // The refitted track is looked up from the original one, so the result does not
+                    // depend on the ordering of sv.refittedTracks(). If a refitted track is missing,
+                    // the original inner track is used and refit_ok is set to 0.
+                    const double kMuonMass = 0.1056583755;
+                    std::vector<reco::Candidate::LorentzVector> refP4;
+                    int refit_ok = 1;
+                    for (const auto& origTT : muTTracks) {
+                        reco::TransientTrack rtt = sv.refittedTrack(origTT);
+                        if (!rtt.isValid()) refit_ok = 0;
+                        const reco::Track& trk = rtt.isValid() ? rtt.track() : origTT.track();
+                        refP4.emplace_back(trk.px(), trk.py(), trk.pz(),
+                                           std::sqrt(trk.p2() + kMuonMass * kMuonMass));
                     }
 
                     // --- PV Selection & Refit Logic ---
@@ -174,21 +190,17 @@ public:
                     float d0_sig = std::min({dxy1_sig, dxy2_sig, dxy3_sig});
                     float d0max_sig = std::max({dxy1_sig, dxy2_sig, dxy3_sig});
 
-                    // Isolation & DCA
-                    float sum_pt_iso = 0; float min_dca = 999.;
-                    for (const auto& track : *candidates) {
-                        if (track.charge() == 0 || track.pt() < 0.5 || !track.hasTrackDetails()) continue;
-                        float dr = reco::deltaR(track, p4_ref);
-                        if (reco::deltaR(track, m1) < 0.005 || reco::deltaR(track, m2) < 0.005 || reco::deltaR(track, m3) < 0.005) continue;
-                        if (dr < 0.3) sum_pt_iso += track.pt();
-                        reco::TransientTrack ttIso = ttb.build(track.pseudoTrack());
-                        if (ttIso.isValid()) {
-                            auto pca = ttIso.trajectoryStateClosestToPoint(sv.position());
-                            if (pca.isValid()) min_dca = std::min(min_dca, (float)(pca.position() - sv.position()).mag());
-                        }
-                    }
-
-
+                    // Per-muon PF relative isolation with the other two triplet muons removed from the
+                    // charged sum (same recipe as mu*_iso0X_clean in DsPhiPiBuilder, where the pion is removed)
+                    auto cleanedPFRelIso = [](const pat::Muon& mu, const pat::Muon& o1, const pat::Muon& o2, float R) {
+                        const auto& iso = (R > 0.35f) ? mu.pfIsolationR04() : mu.pfIsolationR03();
+                        float sumCharged = iso.sumChargedHadronPt;
+                        if (reco::deltaR(mu, o1) < R) sumCharged -= o1.pt();
+                        if (reco::deltaR(mu, o2) < R) sumCharged -= o2.pt();
+                        float full = std::max(0.f, sumCharged) +
+                                     std::max(0.f, iso.sumNeutralHadronEt + iso.sumPhotonEt - 0.5f * iso.sumPUPt);
+                        return full / mu.pt();
+                    };
 
                     // --- Fill Candidate ---
                     cand.setP4(p4_ref);
@@ -223,6 +235,20 @@ public:
                     cand.addUserFloat("refit_mu1_pt", refit_pts[0]);
                     cand.addUserFloat("refit_mu2_pt", refit_pts[1]);
                     cand.addUserFloat("refit_mu3_pt",  refit_pts[2]);
+                    // Refitted direction of each muon and dimuon invariant masses from the refitted
+                    // tracks, computed here at full precision (the NANO Muon table stores pt/eta/phi/energy
+                    // with precision=12). Masses are filled for all pairs; the pair charge is
+                    // available from Muon_charge in the analyzer (OS pairs for the phi/omega veto).
+                    cand.addUserInt("refit_ok", refit_ok);
+                    cand.addUserFloat("refit_mu1_eta", refP4[0].eta());
+                    cand.addUserFloat("refit_mu1_phi", refP4[0].phi());
+                    cand.addUserFloat("refit_mu2_eta", refP4[1].eta());
+                    cand.addUserFloat("refit_mu2_phi", refP4[1].phi());
+                    cand.addUserFloat("refit_mu3_eta", refP4[2].eta());
+                    cand.addUserFloat("refit_mu3_phi", refP4[2].phi());
+                    cand.addUserFloat("refit_mass12", (refP4[0] + refP4[1]).M());
+                    cand.addUserFloat("refit_mass13", (refP4[0] + refP4[2]).M());
+                    cand.addUserFloat("refit_mass23", (refP4[1] + refP4[2]).M());
                     cand.addUserFloat("pv_x", cleanPV.x());
                     cand.addUserFloat("pv_y", cleanPV.y());
                     cand.addUserFloat("pv_z", cleanPV.z());
@@ -247,8 +273,17 @@ public:
                     cand.addUserInt("mu1_innerTrk_hp", m1.innerTrack()->quality(reco::TrackBase::highPurity));
                     cand.addUserInt("mu2_innerTrk_hp", m2.innerTrack()->quality(reco::TrackBase::highPurity));
                     cand.addUserInt("mu3_innerTrk_hp", m3.innerTrack()->quality(reco::TrackBase::highPurity));
-                    cand.addUserFloat("relative_iso", sum_pt_iso / p4_ref.pt());
-                    cand.addUserFloat("mindca_iso", min_dca);
+                    // Candidate / per-leg track isolation and SV-PV covariances (shared with DsPhiPiBuilder)
+                    tau3mu_iso::fillIsolation(cand, p4_ref,
+                        {{"mu1", m1.eta(), m1.phi(), m1.pt()}, {"mu2", m2.eta(), m2.phi(), m2.pt()}, {"mu3", m3.eta(), m3.phi(), m3.pt()}},
+                        *candidates, ttb, sv, cleanPV);
+                    tau3mu_iso::fillVertexCovariance(cand, sv, cleanPV);
+                    cand.addUserFloat("mu1_iso03_clean", cleanedPFRelIso(m1, m2, m3, 0.3f));
+                    cand.addUserFloat("mu1_iso04_clean", cleanedPFRelIso(m1, m2, m3, 0.4f));
+                    cand.addUserFloat("mu2_iso03_clean", cleanedPFRelIso(m2, m1, m3, 0.3f));
+                    cand.addUserFloat("mu2_iso04_clean", cleanedPFRelIso(m2, m1, m3, 0.4f));
+                    cand.addUserFloat("mu3_iso03_clean", cleanedPFRelIso(m3, m1, m2, 0.3f));
+                    cand.addUserFloat("mu3_iso04_clean", cleanedPFRelIso(m3, m1, m2, 0.4f));
                     cand.addUserFloat("cosPointingAngle", cosPointingAngle);
                     cand.addUserFloat("pointingAngle", pointingAngle);
 
@@ -267,7 +302,7 @@ public:
                     bool isResonance = vetoResonances(evt, ttb, i, j, k, cand);
                     cand.addUserInt("isVetoResonance", isResonance ? 1 : 0);
 
-                    // Risoluzione sulla massa del tripletto (propagazione degli errori su pT), come in DsPhiPiBuilder
+                    // Triplet mass resolution (propagation of the pT errors), as in DsPhiPiBuilder
                     cand.addUserFloat("sigma_m", resoTriplMass(
                         m1.pt(), m1.eta(), m1.phi(),
                         m2.pt(), m2.eta(), m2.phi(),
@@ -308,8 +343,8 @@ public:
     }
     }
 
-    // Errore sulla massa invariante dei 3 muoni dalla propagazione degli errori su pT
-    // (copiata da DsPhiPiBuilder, con la massa del muone anche per il terzo oggetto)
+    // Error on the 3-muon invariant mass from the propagation of the pT errors
+    // (copied from DsPhiPiBuilder, with the muon mass also for the third object)
     static float resoTriplMass(double pt1, double eta1, double phi1,
                                double pt2, double eta2, double phi2,
                                double pt3, double eta3, double phi3,

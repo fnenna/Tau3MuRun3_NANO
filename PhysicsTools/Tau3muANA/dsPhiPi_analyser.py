@@ -13,8 +13,8 @@ vector.register_awkward()
 sys.stderr = open('errors.txt', 'w')
 
 
-# Seed L1 di HLT_DoubleMu4_3_LowMass_v e HLT_DoubleMu3_Trk_Tau3mu_v (menu 2024),
-# devono coincidere con L1_path_list in Tau3muNANO/python/DsPhiPi_builder_cff.py
+# L1 seeds of HLT_DoubleMu4_3_LowMass_v and HLT_DoubleMu3_Trk_Tau3mu_v (2024 menu);
+# they must match L1_path_list in Tau3muNANO/python/DsPhiPi_builder_cff.py
 L1_SEEDS = [
     "L1_DoubleMu0er1p4_SQ_OS_dR_Max1p4",
     "L1_DoubleMu4er2p0_SQ_OS_dR_Max1p6",
@@ -35,7 +35,7 @@ L1_SEEDS = [
     "L1_TripleMu_2SQ_1p5SQ_0OQ_Mass_Max12",
     "L1_TripleMu_3SQ_2p5SQ_0OQ_Mass_Max12",
 ]
-# Seed con prescale 1 in tutte le colonne (brilcalc, run 380115-386924)
+# Seeds at prescale 1 in every column (brilcalc, runs 380115-386924)
 L1_UNPRESCALED_LOWMASS = [
     "L1_DoubleMu0er1p4_SQ_OS_dR_Max1p4",
     "L1_DoubleMu4er2p0_SQ_OS_dR_Max1p6",
@@ -49,14 +49,20 @@ def DimuonMass(sub_df, first=1, second=2):
         "pt": sub_df[f"Muon_pt_{first}"], 
         "eta": sub_df[f"Muon_eta_{first}"], 
         "phi": sub_df[f"Muon_phi_{first}"], 
-        "energy": sub_df[f"Muon_energy_{first}"]
+        # Use the muon mass, NOT Muon_energy: in the NANO, energy is stored with precision=12
+        # (~12-bit mantissa), which spoils the invariant mass of two close-by muons
+        # (the phi peak was strongly smeared).
+        "mass": sub_df[f"Muon_pt_{first}"] * 0 + 0.1056583755
     }, with_name="Momentum4D")
 
     mu2 = ak.zip({
         "pt": sub_df[f"Muon_pt_{second}"], 
         "eta": sub_df[f"Muon_eta_{second}"], 
         "phi": sub_df[f"Muon_phi_{second}"], 
-        "energy": sub_df[f"Muon_energy_{second}"]
+        # Use the muon mass, NOT Muon_energy: in the NANO, energy is stored with precision=12
+        # (~12-bit mantissa), which spoils the invariant mass of two close-by muons
+        # (the phi peak was strongly smeared).
+        "mass": sub_df[f"Muon_pt_{second}"] * 0 + 0.1056583755
     }, with_name="Momentum4D")
 
     # Sum of quadrivectors
@@ -98,19 +104,21 @@ def process_dsphipi_events(sub_df, isMC):
     cutflow_lazy["L1Tpassed"] = dak_L1Tpassed # Count the survivors
     '''
     # From now on I only take into account the events that have at least one of the required L1 passed.
-    L1seed = (1*sub_df["Trigger_L1_DoubleMu0er1p5_SQ_OS_dR_Max1p4"]
-            + 10*sub_df["Trigger_L1_DoubleMu4_SQ_OS_dR_Max1p2"]
-            + 100*sub_df["Trigger_L1_DoubleMu0er2p0_SQ_OS_dEta_Max1p6"]
-            + 1000*ak.values_astype(sub_df["Trigger_L1_TripleMu_2SQ_1p5SQ_0OQ_Mass_Max12"], "int64"))
+    # cast to int64 BEFORE multiplying: some bits are uint8 and 1000 overflows (NumPy 2)
+    _i64 = lambda b: dak.values_astype(sub_df[b], "int64")
+    L1seed = (1*_i64("Trigger_L1_DoubleMu0er1p5_SQ_OS_dR_Max1p4")
+            + 10*_i64("Trigger_L1_DoubleMu4_SQ_OS_dR_Max1p2")
+            + 100*_i64("Trigger_L1_DoubleMu0er2p0_SQ_OS_dEta_Max1p6")
+            + 1000*_i64("Trigger_L1_TripleMu_2SQ_1p5SQ_0OQ_Mass_Max12"))
     sub_df["L1seed"] = L1seed
 
-    # Singoli bit L1 (dopo prescale) e, se presenti, *_initial (prima dei prescale).
-    # I seed assenti nel ntuple di input (produzioni vecchie) vengono saltati.
+    # Individual L1 bits (after prescale) and, if present, *_initial (before prescale).
+    # Seeds missing in the input ntuple (old productions) are skipped.
     input_fields = set(dak.fields(sub_df))
     L1_bits_saved = [f"Trigger_{s}{suf}" for s in L1_SEEDS for suf in ("", "_initial")
                      if f"Trigger_{s}{suf}" in input_fields]
-    # OR dei seed di HLT_DoubleMu4_3_LowMass mai prescalati nel 2024 (eras C-I):
-    # da usare come selezione L1 comune a dati e MC
+    # OR of the HLT_DoubleMu4_3_LowMass seeds never prescaled in 2024 (eras C-I):
+    # L1 selection common to data and MC
     for suf in ("", "_initial"):
         names = [f"Trigger_{s}{suf}" for s in L1_UNPRESCALED_LOWMASS]
         if all(n in input_fields for n in names):
@@ -212,7 +220,13 @@ def process_dsphipi_events(sub_df, isMC):
     # Compute dimuon charge sum
     sub_df["DiMu12_charge"] = sub_df["Muon_charge_1"] + sub_df["Muon_charge_2"]
     # utility branches 
-    sub_df["DiMu12_Mass"] = DimuonMass(sub_df, 1, 2)
+    # phi -> mumu mass: use the full-precision mass from the SV-refitted tracks computed in the
+    # builder (Cand2MuTrk_refit_diMu_mass, newer NANO) when available; otherwise recompute it from
+    # the NANO Muon table (pt, eta, phi + muon mass).
+    if "Cand2MuTrk_refit_diMu_mass" in input_fields:
+        sub_df["DiMu12_Mass"] = dak.where(sub_df["DiMu12_charge"] != 0, 0, sub_df["Cand2MuTrk_refit_diMu_mass"])
+    else:
+        sub_df["DiMu12_Mass"] = DimuonMass(sub_df, 1, 2)
 
     # --------------------------------------------------------------------------------
     # STEP 2: Physics Cuts
@@ -234,7 +248,9 @@ def process_dsphipi_events(sub_df, isMC):
     acceptance = muon_acceptance & track_acceptance
 
     # Vertex significance cut
-    pv_sv_significance_cut = (sub_df.Cand2MuTrk_flightDistBSSig >= 3.5)
+    # Loose (3.0) so that the region 3.0-3.5 is kept: the nominal cut (3.5) is applied offline. The MC vertex
+    # errors are ~9% smaller than in data, so the efficiency of the 3.5 cut must be checked/corrected offline.
+    pv_sv_significance_cut = (sub_df.Cand2MuTrk_flightDistBSSig >= 3.0)
 
     # Muon ID requirements
     muon_id = (
@@ -245,7 +261,8 @@ def process_dsphipi_events(sub_df, isMC):
     )
 
     # Track quality requirements
-    track_quality = ((sub_df.Track_dz_tr < 20) & (sub_df.Track_dxy_tr < 0.3))
+    # Impact parameters are signed: cut on their absolute value
+    track_quality = ((abs(sub_df.Track_dz_tr) < 20) & (abs(sub_df.Track_dxy_tr) < 0.3))
 
     # Combine all base cuts
     base_cuts = acceptance & muon_id & track_quality & pv_sv_significance_cut 
@@ -265,10 +282,15 @@ def process_dsphipi_events(sub_df, isMC):
     #triggerMatch_2 = ((sub_df.Muon_HLT_DoubleMu3_TkMu_DsTau3Mu_v_2 + sub_df.Muon_HLT_DoubleMu3_Trk_Tau3mu_2 + sub_df.Muon_HLT_DoubleMu3_Trk_Tau3mu_NoL1Mass_v_2 + sub_df.Muon_HLT_DoubleMu4_3_LowMass_v_2 + sub_df.Muon_HLT_DoubleMu4_LowMass_Displaced_v_2 > 0)
     #                & (abs(sub_df.Muon_trgDR_2) < 0.03) & (abs(sub_df.Muon_trgDPT_2) < 0.1))
 
-    triggerMatch_1 = ((sub_df.Muon_HLT_DoubleMu4_3_LowMass_v_1 > 0) 
-                    & (abs(sub_df.Muon_trgDR_1) < 0.03) & (abs(sub_df.Muon_trgDPT_1) < 0.1))
+    # New ntuples store dR/dPt per path (Muon_<path>_dR/_dPt); the legacy Muon_trgDR/trgDPT refer to the
+    # best-dR matched path (old ntuples: to the last matched path), so the per-path ones are used if present.
+    _fields = set(dak.fields(sub_df))
+    _drb = "Muon_HLT_DoubleMu4_3_LowMass_v_dR" if "Muon_HLT_DoubleMu4_3_LowMass_v_dR_1" in _fields else "Muon_trgDR"
+    _dptb = "Muon_HLT_DoubleMu4_3_LowMass_v_dPt" if "Muon_HLT_DoubleMu4_3_LowMass_v_dPt_1" in _fields else "Muon_trgDPT"
+    triggerMatch_1 = ((sub_df.Muon_HLT_DoubleMu4_3_LowMass_v_1 > 0)
+                    & (abs(sub_df[f"{_drb}_1"]) < 0.03) & (abs(sub_df[f"{_dptb}_1"]) < 0.1))
     triggerMatch_2 = ((sub_df.Muon_HLT_DoubleMu4_3_LowMass_v_2 > 0)
-                    & (abs(sub_df.Muon_trgDR_2) < 0.03) & (abs(sub_df.Muon_trgDPT_2) < 0.1))
+                    & (abs(sub_df[f"{_drb}_2"]) < 0.03) & (abs(sub_df[f"{_dptb}_2"]) < 0.1))
 
     cutflow_lazy["BaseCut"] = dak_base_cuts
     dak_phi_mass = dak.sum(dak.any(base_cuts&phi_mass_window, axis=1))  

@@ -18,48 +18,50 @@
 #include "helper.h"
 
 namespace {
-  int getGenOrigin(const reco::GenParticleRef& gen) {
-    if (gen.isNull()) return 0; // Nessun match a livello Gen
+  // Heavy-flavour hadron codes (also excited states, e.g. 10431): meson digit = (|pdg|/100)%10,
+  // baryon digit = (|pdg|/1000)%10
+  bool isCharmHadron(int pdg) {
+    pdg = std::abs(pdg);
+    return ((pdg / 100) % 10 == 4) || ((pdg / 1000) % 10 == 4);
+  }
+  bool isBeautyHadron(int pdg) {
+    pdg = std::abs(pdg);
+    return ((pdg / 100) % 10 == 5) || ((pdg / 1000) % 10 == 5);
+  }
 
+  // Origin of a gen-matched muon, walking up the ancestors kept in the pruned gen collection.
+  //   0 = no gen match
+  //   1 = from a Ds (431) with no b-hadron ancestor   (prompt Ds: Ds -> phi pi, Ds -> tau nu, ...)
+  //   2 = with a b-hadron ancestor                     (non-prompt: B -> Ds X, B -> tau nu, ...)
+  //   3 = other
+  //   4 = from a D+ (411) with no b-hadron ancestor   (e.g. D+ -> phi pi, D+ -> tau nu)
+  // Unlike the previous version, no intermediate phi is required, so that the muons of the
+  // tau -> 3mu signal (Ds -> tau -> mu) are classified as well.
+  struct GenInfo {
+    int origin = 0, motherPdgId = 0, gMotherPdgId = 0, hfAncestorPdgId = 0;
+  };
+  GenInfo getGenInfo(const reco::GenParticleRef& gen) {
+    GenInfo info;
+    if (gen.isNull()) return info;
     const reco::Candidate* mother = gen->mother();
-    bool foundPhi = false;
-    bool foundDs = false;
-    bool foundB = false;
-
-    while (mother != nullptr) {
-        int pdg = std::abs(mother->pdgId());
-        
-        // 1. Cerchiamo la Phi (333)
-        if (pdg == 333) {
-            foundPhi = true;
-        }
-
-        // 2. Cerchiamo la Ds (431)
-        if (pdg == 431) {
-            foundDs = true;
-        }
-
-        // 3. Cerchiamo un adrone B (5xx)
-        if ((pdg / 100) == 5 || (pdg / 1000) == 5) {
-            foundB = true;
-            // Se troviamo un B, non serve risalire oltre nella gerarchia
-            break; 
-        }
-
-        mother = mother->mother();
+    if (mother) {
+      info.motherPdgId = mother->pdgId();
+      if (mother->mother()) info.gMotherPdgId = mother->mother()->pdgId();
     }
-
-    // --- Logica di classificazione finale ---
-    
-    // Se NON è passato per una Phi, è automaticamente "Other" (3)
-    if (!foundPhi) return 3;
-
-    // Se è passato per una Phi, controlliamo la provenienza della Phi:
-    if (foundB) return 2;  // Non-Prompt (B -> ... -> Phi -> mu)
-    if (foundDs) return 1; // Prompt (Ds -> Phi -> mu)
-
-    // Phi prodotta in altri modi (es. frammentazione o decadimenti di adroni leggeri)
-    return 3; 
+    bool foundDs = false, foundDp = false, foundB = false;
+    while (mother != nullptr) {
+      const int pdg = mother->pdgId();
+      if (info.hfAncestorPdgId == 0 && (isCharmHadron(pdg) || isBeautyHadron(pdg))) info.hfAncestorPdgId = pdg;
+      if (std::abs(pdg) == 431) foundDs = true;
+      if (std::abs(pdg) == 411) foundDp = true;
+      if (isBeautyHadron(pdg)) { foundB = true; break; }
+      mother = mother->mother();
+    }
+    if (foundB) info.origin = 2;
+    else if (foundDs) info.origin = 1;
+    else if (foundDp) info.origin = 4;
+    else info.origin = 3;
+    return info;
   }
 }
 
@@ -103,8 +105,14 @@ void MatchEmbedder<PATOBJ>::produce(edm::StreamID, edm::Event &evt, edm::EventSe
     edm::Ptr<PATOBJ> ptr(src, i);
     reco::GenParticleRef match = (*matching)[ptr];
     out->emplace_back(src->at(i));
+    const GenInfo info = getGenInfo(match);
     out->back().addUserInt("mcMatch", match.isNonnull() ? match->pdgId() : 0);
-    out->back().addUserInt("genOrigin", getGenOrigin(match));
+    out->back().addUserInt("genOrigin", info.origin);
+    // index of the matched particle in the GenPart table (same pruned collection), -1 if none
+    out->back().addUserInt("genPartIdx", match.isNonnull() ? (int)match.key() : -1);
+    out->back().addUserInt("genMotherPdgId", info.motherPdgId);
+    out->back().addUserInt("genGMotherPdgId", info.gMotherPdgId);
+    out->back().addUserInt("genHFAncestorPdgId", info.hfAncestorPdgId);
   }
 
   // adding label to be consistent with the muon and track naming

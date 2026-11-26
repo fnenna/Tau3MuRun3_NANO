@@ -122,6 +122,7 @@ def main():
     parser.add_argument('--isMC', action='store_true', help='Analyze Monte Carlo if present, otherwise analyze data')
     parser.add_argument('-o', '--output', required=True, help='Prefix for the output directory or file')
     parser.add_argument('-w', '--n_workers', required=True, type=int, help='Number of Dask workers to use, e.g. 100')
+    parser.add_argument('--csv', default=None, help='File manifest to use (default: filePaths_<type>_<Data|MC>_<year>_None.csv)')
 
     try:
         args = parser.parse_args()
@@ -149,7 +150,9 @@ def main():
     client.get_versions(check=True)
     
     print(f"Dashboard disponibile al link: {cluster.dashboard_link}")
-    file_summary = f"filePaths_{args.type}_{'MC' if args.isMC else 'Data'}_{args.year}_None_newWFixes.csv"
+    file_summary = f"filePaths_{args.type}_{'MC' if args.isMC else 'Data'}_{args.year}_None.csv"
+    if args.csv:
+        file_summary = args.csv
     print(file_summary)
 
     run_analysis(args.year,args.era, args.type, args.output, args.n_workers, isMC = args.isMC, csv_path=file_summary)

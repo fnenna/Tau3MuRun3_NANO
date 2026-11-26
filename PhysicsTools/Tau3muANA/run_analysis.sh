@@ -20,5 +20,5 @@ $VENV_PY tau3mu_analysis_runner.py \
     -y $YEAR \
     -e $ERA \
     -t control \
-    -o full_dataset_noL1sel_$YEAR/Era \
+    -o full_dataset_wNewL1_$YEAR/Era \
     -w 100

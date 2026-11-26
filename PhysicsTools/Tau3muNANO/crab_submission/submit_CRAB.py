@@ -1,5 +1,24 @@
 import subprocess, json, time, os, argparse
 
+TAG = "Mini_v5"
+
+
+def already_submitted(dir_name, request_name):
+    """True if crab_projects/crab_<request_name> holds a task delivered to the CRAB server.
+    A project dir without the success message (interrupted submission) is renamed away so that
+    crab submit can recreate it."""
+    proj = os.path.join(dir_name, "crab_projects", f"crab_{request_name}")
+    if not os.path.isdir(proj):
+        return False
+    log = os.path.join(proj, "crab.log")
+    if os.path.isfile(log) and "Success: Your task has been delivered" in open(log, errors="ignore").read():
+        print(f"SKIP (already submitted): {proj}")
+        return True
+    bad = proj + time.strftime(".incomplete_%Y%m%d_%H%M%S")
+    print(f"Incomplete project dir moved to {bad}, resubmitting")
+    os.rename(proj, bad)
+    return False
+
 if __name__ == "__main__":
     argparser = argparse.ArgumentParser()
     argparser.add_argument("--year", required=True, type=str, help="Year of the dataset")
@@ -13,7 +32,7 @@ if __name__ == "__main__":
     MCera = args.MCera
     channel = args.channel
 
-    # Definizione nome directory e file config
+    # Directory name and config file
     suffix = era if era else MCera
     dir_name = f"{year}_era{suffix}_{channel}"
     channel_name = "Tau3mu" if channel == "signal" else "DsPhiPi"
@@ -64,6 +83,8 @@ if __name__ == "__main__":
         subprocess.run(command, shell=True, check=True)
 
         for i, dataset in enumerate(righe):
+            if already_submitted(dir_name, f"Skim{channel_name}_{year}era{era}_stream{i}_{TAG}"):
+                continue
             command = f"""
             directory="$PWD";
             path="$directory/{dir_name}/PatAndTree_cfg.py";
@@ -79,7 +100,8 @@ if __name__ == "__main__":
             crab submit -c "CRAB_stream_{i}.py";
             cd ..;
             """
-            subprocess.run(command, shell=True, check=True)
+            if subprocess.run(command, shell=True).returncode != 0:
+                print(f"WARNING: crab submit failed for {dir_name} stream {i}")
 
     # --- case: isMC = True ---
     elif MCera != None:
@@ -88,6 +110,15 @@ if __name__ == "__main__":
             print(f"WARNING: {MCera} is not in the list of MC_eras. Please check.")
             exit()
             
+        # The MC sample must match the channel: DsPhiPi MC only with
+        # --channel control, all the others (tau->3mu signal: Ds, Bu, Bd) only with --channel signal
+        is_control_sample = "DsPhiPi" in MCera
+        if (channel == "control") != is_control_sample:
+            print(f"SKIP: {MCera} is not a sample of the '{channel}' channel")
+            exit()
+
+        if already_submitted(dir_name, f"Skim{channel_name}_{year}_{MCera}_{TAG}"):
+            exit()
         MC_input_type = data["MC_input_type"][era_index]
         globaltag = data["MC_GTs"][era_index]
         MC_datasets = data["MC_datasets"][era_index]
@@ -121,6 +152,12 @@ if __name__ == "__main__":
         sed -i "s#FILE_TO_SUBMIT_PATH#$path#g" "{dir_name}/CRAB_MC.py";
         sed -i "s#INPUT_TYPE#{MC_input_type}#g" "{dir_name}/CRAB_MC.py";
         
+        # helper scripts for the MC task (same requestName as the template)
+        crab_dir="crab_projects/crab_Skim{channel_name}_{year}_{MCera}_Mini_v5";
+        echo "crab status -d $crab_dir" > "{dir_name}/status.sh";
+        echo "crab resubmit -d $crab_dir" > "{dir_name}/resubmit.sh";
+        echo "crab report -d $crab_dir" > "{dir_name}/report.sh";
+
         cd "{dir_name}";
         crab submit -c "CRAB_MC.py";
         cd ..;

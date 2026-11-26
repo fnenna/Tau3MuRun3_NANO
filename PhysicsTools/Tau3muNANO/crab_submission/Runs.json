@@ -54,10 +54,13 @@
         "database": "ParkingDoubleMuonLowMass*",
         "Campaign": ["Run2024C-MINIv6NANOv15-v*", "Run2024D-MINIv6NANOv15-v*", "Run2024E-MINIv6NANOv15-v*", "Run2024F-MINIv6NANOv15-v*", "Run2024G-MINIv6NANOv15-v*", "Run2024H-MINIv6NANOv15-v*", "Run2024I-MINIv6NANOv15_v2-v2", "Run2024I-MINIv6NANOv15_v2", "Run2024I-MINIv6NANOv15_v3"],
         
-        "MC_era": ["MC_DsPhiPi"],
-        "MC_input_type": ["global"],
-        "MC_GTs": ["150X_mcRun3_2024_realistic_v4"],
-        "MC_datasets": ["/DstoPhiPi-Phito2Mu_Fil-Mu_TuneCP5_13p6TeV_pythia8-evtgen/RunIII2024Summer24MiniAODv6-150X_mcRun3_2024_realistic_v2-v3/MINIAODSIM"
+        "MC_era": ["MC_DsPhiPi", "MC_Bd", "MC_Bu", "MC_Ds"],
+        "MC_input_type": ["global", "global", "global", "global"],
+        "MC_GTs": ["150X_mcRun3_2024_realistic_v4", "150X_mcRun3_2024_realistic_v4", "150X_mcRun3_2024_realistic_v4", "150X_mcRun3_2024_realistic_v4"],
+        "MC_datasets": ["/DstoPhiPi-Phito2Mu_Fil-Mu_TuneCP5_13p6TeV_pythia8-evtgen/RunIII2024Summer24MiniAODv6-150X_mcRun3_2024_realistic_v2-v3/MINIAODSIM",
+        "/BdtoTau-Tauto3Mu_Fil-3Mu_TuneCP5_13p6TeV_pythia8-evtgen/RunIII2024Summer24MiniAODv6-150X_mcRun3_2024_realistic_v2-v8/MINIAODSIM",
+        "/ButoTau-Tauto3Mu_Fil-3Mu_TuneCP5_13p6TeV_pythia8-evtgen/RunIII2024Summer24MiniAODv6-150X_mcRun3_2024_realistic_v2-v3/MINIAODSIM",
+        "/DstoTau-Tauto3Mu_Fil-3Mu_TuneCP5_13p6TeV_pythia8-evtgen/RunIII2024Summer24MiniAODv6-150X_mcRun3_2024_realistic_v2-v4/MINIAODSIM"
         ]
     },
 

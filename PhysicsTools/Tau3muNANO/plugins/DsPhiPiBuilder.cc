@@ -16,6 +16,7 @@
 #include "DataFormats/MuonReco/interface/MuonSelectors.h"
 #include "TVector3.h"
 #include "TMath.h"
+#include "candIsolation.h"
 
 #include "DataFormats/MuonReco/interface/MuonChamberMatch.h"
 #include "DataFormats/MuonReco/interface/MuonSegmentMatch.h"
@@ -114,6 +115,21 @@ public:
                         idx_rt++;
                     }
 
+                    // --- Per-leg refitted four-momenta (full precision) ---
+                    // The refitted track is looked up from the original one, so the result does not
+                    // depend on the ordering of sv.refittedTracks(). If a refitted track is missing,
+                    // the original track is used and refit_ok is set to 0.
+                    const double kMuonMass = 0.1056583755, kPionMass = 0.13957039;
+                    std::vector<reco::Candidate::LorentzVector> refP4;
+                    int refit_ok = 1;
+                    for (size_t t = 0; t < muTTracks.size(); ++t) {
+                        reco::TransientTrack rtt = sv.refittedTrack(muTTracks[t]);
+                        if (!rtt.isValid()) refit_ok = 0;
+                        const reco::Track& trk = rtt.isValid() ? rtt.track() : muTTracks[t].track();
+                        const double m = (t < 2) ? kMuonMass : kPionMass;
+                        refP4.emplace_back(trk.px(), trk.py(), trk.pz(), std::sqrt(trk.p2() + m * m));
+                    }
+
                     // --- PV Selection ---
                     std::vector<int> validVtxIndices;
                     for (const auto& pfc : *candidates) {
@@ -171,20 +187,6 @@ public:
 
                     cosPointingAngle = std::max(-1.0, std::min(1.0, cosPointingAngle));
                     double pointingAngle = std::acos(cosPointingAngle);
-                    // Isolation & DCA
-                    float sum_pt_iso = 0; float min_dca = 999.;
-                    for (const auto& track : *candidates) {
-                        if (track.charge() == 0 || track.pt() < 0.5 || !track.hasTrackDetails()) continue;
-                        float dr = reco::deltaR(track, p4_ref);
-                        if (reco::deltaR(track, m1) < 0.005 || reco::deltaR(track, m2) < 0.005 || reco::deltaR(track, tr) < 0.005) continue;
-                        if (dr < 0.3) sum_pt_iso += track.pt();
-                        reco::TransientTrack ttIso = ttb.build(track.pseudoTrack());
-                        if (ttIso.isValid()) {
-                            auto pca = ttIso.trajectoryStateClosestToPoint(sv.position());
-                            if (pca.isValid()) min_dca = std::min(min_dca, (float)(pca.position() - sv.position()).mag());
-                        }
-                    }
-
                     // remove contribution of the pion track from the muon PFisolation parameter:
                     float trk_pt = tr.pt();
                     float dr_m1_tr = reco::deltaR(m1, tr);
@@ -194,7 +196,7 @@ public:
                         auto iso = (R == 0.4) ? mu.pfIsolationR04() : mu.pfIsolationR03();
                         float sumCharged = iso.sumChargedHadronPt;
                         
-                        // Se la traccia del pione è nel cono, la sottraggo
+                        // If the pion track is inside the cone, subtract it
                         if (dr_mu_tr < R) sumCharged -= trk_pt;
                         
                         float full_iso = std::max(0.f, sumCharged) + 
@@ -240,6 +242,16 @@ public:
                     cand.addUserFloat("refit_mu1_pt", refit_pts[0]);
                     cand.addUserFloat("refit_mu2_pt", refit_pts[1]);
                     cand.addUserFloat("refit_tr_pt",  refit_pts[2]);
+                    // Refitted directions and the phi -> mumu mass from the refitted tracks, computed
+                    // here at full precision (the NANO Muon table stores pt/eta/phi/energy with precision=12)
+                    cand.addUserInt("refit_ok", refit_ok);
+                    cand.addUserFloat("refit_mu1_eta", refP4[0].eta());
+                    cand.addUserFloat("refit_mu1_phi", refP4[0].phi());
+                    cand.addUserFloat("refit_mu2_eta", refP4[1].eta());
+                    cand.addUserFloat("refit_mu2_phi", refP4[1].phi());
+                    cand.addUserFloat("refit_tr_eta", refP4[2].eta());
+                    cand.addUserFloat("refit_tr_phi", refP4[2].phi());
+                    cand.addUserFloat("refit_diMu_mass", (refP4[0] + refP4[1]).M());
                     cand.addUserFloat("pv_x", cleanPV.x());
                     cand.addUserFloat("pv_y", cleanPV.y());
                     cand.addUserFloat("pv_z", cleanPV.z());
@@ -264,8 +276,11 @@ public:
                     cand.addUserInt("mu1_innerTrk_hp", m1.innerTrack()->quality(reco::TrackBase::highPurity));
                     cand.addUserInt("mu2_innerTrk_hp", m2.innerTrack()->quality(reco::TrackBase::highPurity));
                     cand.addUserInt("tr_innerTrk_hp",  tr.trackHighPurity());
-                    cand.addUserFloat("relative_iso", sum_pt_iso / p4_ref.pt());
-                    cand.addUserFloat("mindca_iso", min_dca);
+                    // Candidate / per-leg track isolation and SV-PV covariances (shared with Tau3MuBuilder)
+                    tau3mu_iso::fillIsolation(cand, p4_ref,
+                        {{"mu1", m1.eta(), m1.phi(), m1.pt()}, {"mu2", m2.eta(), m2.phi(), m2.pt()}, {"tr", tr.eta(), tr.phi(), tr.pt()}},
+                        *candidates, ttb, sv, cleanPV);
+                    tau3mu_iso::fillVertexCovariance(cand, sv, cleanPV);
                     cand.addUserFloat("cosPointingAngle", cosPointingAngle);
                     cand.addUserFloat("pointingAngle", pointingAngle);
 

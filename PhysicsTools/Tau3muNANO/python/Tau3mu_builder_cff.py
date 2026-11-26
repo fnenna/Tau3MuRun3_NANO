@@ -3,6 +3,9 @@ from PhysicsTools.NanoAOD.common_cff import *
 from PhysicsTools.NanoAOD.simpleGenParticleFlatTableProducer_cfi import simpleGenParticleFlatTableProducer
 from PhysicsTools.NanoAOD.muons_cff import muonTable
 from PhysicsTools.NanoAOD.globalVariablesTableProducer_cfi import globalVariablesTableProducer
+from PhysicsTools.NanoAOD.globals_cff import beamSpotTable
+from PhysicsTools.NanoAOD.genparticles_cff import genParticleTable
+from PhysicsTools.NanoAOD.genWeightsTable_cfi import genWeightsTable
 
 
 # --- 0. TRIGGER PATHS ---
@@ -16,25 +19,25 @@ HLT_path_list = cms.vstring(
     )
 
 L1_path_list = cms.vstring(
-            # --- seed di HLT_DoubleMu4_3_LowMass_v (menu 2024, eras C-I) ---
-            "L1_DoubleMu0er1p4_SQ_OS_dR_Max1p4",       # PS 1 sempre
-            "L1_DoubleMu4er2p0_SQ_OS_dR_Max1p6",       # PS 1 sempre
-            "L1_DoubleMu4p5_SQ_OS_dR_Max1p2",          # PS 1 sempre
-            "L1_DoubleMu0er1p5_SQ_OS_dR_Max1p4",       # spento a inizio fill
-            "L1_DoubleMu4_SQ_OS_dR_Max1p2",            # spento a inizio fill
-            "L1_DoubleMu3er2p0_SQ_OS_dR_Max1p6",       # spento a inizio fill
-            "L1_DoubleMu0er2p0_SQ_OS_dEta_Max1p5",     # PS 100, PS 1 a fine fill
+            # --- seeds of HLT_DoubleMu4_3_LowMass_v (2024 menu, eras C-I) ---
+            "L1_DoubleMu0er1p4_SQ_OS_dR_Max1p4",       # always PS 1
+            "L1_DoubleMu4er2p0_SQ_OS_dR_Max1p6",       # always PS 1
+            "L1_DoubleMu4p5_SQ_OS_dR_Max1p2",          # always PS 1
+            "L1_DoubleMu0er1p5_SQ_OS_dR_Max1p4",       # off at the start of the fill
+            "L1_DoubleMu4_SQ_OS_dR_Max1p2",            # off at the start of the fill
+            "L1_DoubleMu3er2p0_SQ_OS_dR_Max1p6",       # off at the start of the fill
+            "L1_DoubleMu0er2p0_SQ_OS_dEta_Max1p5",     # PS 100, PS 1 at the end of the fill
             "L1_DoubleMu0er2p0_SQ_OS_dEta_Max1p6",     # PS 100
             "L1_DoubleMu0er1p4_SQ_OS_dEta_Max1p2",     # PS 1000
-            "L1_DoubleMu0er1p5_SQ_OS_dEta_Max1p2",     # spento
-            "L1_DoubleMu0er1p4_OQ_OS_dEta_Max1p6",     # spento
-            "L1_DoubleMu5_SQ_OS_dR_Max1p6",            # spento
-            # --- seed aggiuntivi di HLT_DoubleMu3_Trk_Tau3mu_v ---
+            "L1_DoubleMu0er1p5_SQ_OS_dEta_Max1p2",     # off
+            "L1_DoubleMu0er1p4_OQ_OS_dEta_Max1p6",     # off
+            "L1_DoubleMu5_SQ_OS_dR_Max1p6",            # off
+            # --- additional seeds of HLT_DoubleMu3_Trk_Tau3mu_v ---
             "L1_TripleMu_3SQ_2p5SQ_0_OS_Mass_Max12",
             "L1_TripleMu_4SQ_2p5SQ_0_OS_Mass_Max12",
             "L1_TripleMu_5SQ_3SQ_0_DoubleMu_5_3_SQ_OS_Mass_Max9",
             "L1_TripleMu_5SQ_3SQ_0OQ_DoubleMu_5_3_SQ_OS_Mass_Max9",
-            # --- seed gia' presenti (altri anni) ---
+            # --- seeds already present (other years) ---
             "L1_TripleMu_2SQ_1p5SQ_0OQ_Mass_Max12",
             "L1_TripleMu_3SQ_2p5SQ_0OQ_Mass_Max12"
         )
@@ -80,7 +83,7 @@ def setupTau3Mu(process, isMC):
             src = cms.InputTag("prunedGenParticles"),
             select = cms.vstring(
                 "drop *",
-                "keep abs(pdgId)==13 | abs(pdgId)==15 | abs(pdgId)==11 | abs(pdgId)==211 | abs(pdgId)==321 | abs(pdgId)==431 | abs(pdgId)==12 | abs(pdgId)==14 | abs(pdgId)==16 | (abs(pdgId)>500 && abs(pdgId)<600) | (abs(pdgId)>5000 && abs(pdgId)<6000)"  # tutti gli adroni B (B0, B+, Bs, Bc, Lb, ...): servono a getGenOrigin per il flag non-prompt #| abs(pdgId)==333
+                "keep abs(pdgId)==11 | abs(pdgId)==12 | abs(pdgId)==13 | abs(pdgId)==14 | abs(pdgId)==15 | abs(pdgId)==16 | abs(pdgId)==23 | abs(pdgId)==24 | abs(pdgId)==113 | abs(pdgId)==211 | abs(pdgId)==221 | abs(pdgId)==223 | abs(pdgId)==321 | abs(pdgId)==331 | abs(pdgId)==333 | (abs(pdgId)>=400 && abs(pdgId)<600) | (abs(pdgId)>=4000 && abs(pdgId)<6000) | (abs(pdgId)>10000 && abs(pdgId)<30000)"  # leptons, W/Z, light resonances (rho, eta, omega, eta', phi), pi/K, all charm and beauty hadrons (also excited states)
             )
         )
 
@@ -182,7 +185,18 @@ def setupTau3Mu(process, isMC):
         refit_mu1_pt = Var("userFloat('refit_mu1_pt')", float),
         refit_mu2_pt = Var("userFloat('refit_mu2_pt')", float),
         refit_mu3_pt  = Var("userFloat('refit_mu3_pt')", float),
-        
+        refit_ok      = Var("userInt('refit_ok')", int, doc="1 if all three refitted tracks were found"),
+        refit_mu1_eta = Var("userFloat('refit_mu1_eta')", float),
+        refit_mu1_phi = Var("userFloat('refit_mu1_phi')", float),
+        refit_mu2_eta = Var("userFloat('refit_mu2_eta')", float),
+        refit_mu2_phi = Var("userFloat('refit_mu2_phi')", float),
+        refit_mu3_eta = Var("userFloat('refit_mu3_eta')", float),
+        refit_mu3_phi = Var("userFloat('refit_mu3_phi')", float),
+        # Dimuon masses from the refitted tracks, full float precision (all pairs, OS or SS)
+        refit_mass12  = Var("userFloat('refit_mass12')", float, doc="m(mu1,mu2) from SV-refitted tracks"),
+        refit_mass13  = Var("userFloat('refit_mass13')", float, doc="m(mu1,mu3) from SV-refitted tracks"),
+        refit_mass23  = Var("userFloat('refit_mass23')", float, doc="m(mu2,mu3) from SV-refitted tracks"),
+
         # Impact Parameters (PV refit)
         dxy_mu1 = Var("userFloat('dxy_mu1')", float),
         dxy_mu2 = Var("userFloat('dxy_mu2')", float),
@@ -190,6 +204,35 @@ def setupTau3Mu(process, isMC):
         
         mindca_iso = Var("userFloat('mindca_iso')", float),
         rel_iso    = Var("userFloat('relative_iso')", float),
+
+        # Track isolation with |dz(refitted PV)| < 0.2 cm (charged PF candidates, pt > 0.5 GeV, legs excluded)
+        iso03_dz = Var("userFloat('iso03_dz')", float, doc="sum pt of tracks in dR<0.3 around the candidate, |dz|<0.2 cm, / candidate pt"),
+        iso05_dz = Var("userFloat('iso05_dz')", float, doc="as iso03_dz with dR<0.5"),
+        iso08_dz = Var("userFloat('iso08_dz')", float, doc="as iso03_dz with dR<0.8"),
+        nTrk03_dz = Var("userInt('nTrk03_dz')", int, doc="number of tracks entering iso03_dz"),
+        nTrk05_dz = Var("userInt('nTrk05_dz')", int, doc="number of tracks entering iso05_dz"),
+        nTrk08_dz = Var("userInt('nTrk08_dz')", int, doc="number of tracks entering iso08_dz"),
+        nTrkSV_dca02 = Var("userInt('nTrkSV_dca02')", int, doc="number of tracks (legs excluded) with 3D DCA to the SV < 0.02 cm"),
+        nTrkSV_dca05 = Var("userInt('nTrkSV_dca05')", int, doc="number of tracks (legs excluded) with 3D DCA to the SV < 0.05 cm"),
+        # Covariance matrices of the SV and of the refitted PV (cm^2)
+        sv_cxx = Var("userFloat('sv_cxx')", float), sv_cyy = Var("userFloat('sv_cyy')", float), sv_czz = Var("userFloat('sv_czz')", float),
+        sv_cxy = Var("userFloat('sv_cxy')", float), sv_cxz = Var("userFloat('sv_cxz')", float), sv_cyz = Var("userFloat('sv_cyz')", float),
+        pv_cxx = Var("userFloat('pv_cxx')", float), pv_cyy = Var("userFloat('pv_cyy')", float), pv_czz = Var("userFloat('pv_czz')", float),
+        pv_cxy = Var("userFloat('pv_cxy')", float), pv_cxz = Var("userFloat('pv_cxz')", float), pv_cyz = Var("userFloat('pv_cyz')", float),
+        # Per-leg track isolation, |dz(refitted PV)| < 0.2 cm, all legs excluded, relative to the leg pt
+        mu1_trkIso03_dz = Var("userFloat('mu1_trkIso03_dz')", float),
+        mu1_trkIso04_dz = Var("userFloat('mu1_trkIso04_dz')", float),
+        mu2_trkIso03_dz = Var("userFloat('mu2_trkIso03_dz')", float),
+        mu2_trkIso04_dz = Var("userFloat('mu2_trkIso04_dz')", float),
+        mu3_trkIso03_dz = Var("userFloat('mu3_trkIso03_dz')", float),
+        mu3_trkIso04_dz = Var("userFloat('mu3_trkIso04_dz')", float),
+        # Per-muon PF relative isolation with the other two triplet muons removed from the charged sum
+        mu1_iso03_clean = Var("userFloat('mu1_iso03_clean')", float),
+        mu1_iso04_clean = Var("userFloat('mu1_iso04_clean')", float),
+        mu2_iso03_clean = Var("userFloat('mu2_iso03_clean')", float),
+        mu2_iso04_clean = Var("userFloat('mu2_iso04_clean')", float),
+        mu3_iso03_clean = Var("userFloat('mu3_iso03_clean')", float),
+        mu3_iso04_clean = Var("userFloat('mu3_iso04_clean')", float),
         cosPointingAngle = Var("userFloat('cosPointingAngle')", float),
         pointingAngle = Var("userFloat('pointingAngle')", float),
 
@@ -264,7 +307,7 @@ def setupTau3Mu(process, isMC):
             trgDR        = Var("userFloat('trgDR')", float),
             trgDPT       = Var("userFloat('trgDPT')", float),
             genPartPdgId = Var("userInt('mcMatch')" if isMC else "0", int),
-            decayType = Var("userInt('genOrigin')" if isMC else "0", int, doc = "0 if non matching, 1=Ds, 2=B, 3=Other"),
+            decayType = Var("userInt('genOrigin')" if isMC else "0", int, doc = "0 = no gen match, 1 = from Ds (no b ancestor), 2 = b-hadron ancestor, 3 = other, 4 = from D+ (no b ancestor)"),
             
             # --- Isolation (Standard) ---
             pfRelIso03_all = Var("(pfIsolationR03().sumChargedHadronPt + max(pfIsolationR03().sumNeutralHadronEt + pfIsolationR03().sumPhotonEt - pfIsolationR03().sumPUPt/2,0.0))/pt", float),
@@ -272,6 +315,18 @@ def setupTau3Mu(process, isMC):
             
             mvaId = Var("mvaIDValue()", float, doc="MVA Soft ID"),
             softMva = Var("softMvaValue()", float),
+
+            # --- Additional ID / quality ---
+            isTight = Var("passed('CutBasedIdTight')", bool, doc="cut-based tight ID (wrt PV[0])"),
+            inTimeMuon = Var("passed('InTimeMuon')", bool, doc="muon timing compatible with the bunch crossing"),
+            softMvaRun3 = Var("softMvaRun3Value()", float, doc="Run-3 soft MVA ID score (POG SFs for softMVARun3 WPs)"),
+            nStations = Var("numberOfMatchedStations()", int, doc="number of matched muon stations"),
+            ptErr = Var("bestTrack().ptError()", float, doc="pt uncertainty of the best track"),
+            # --- Gen information (MC only; see MuonMatchEmbedder) ---
+            genPartIdx = Var("userInt('genPartIdx')" if isMC else "-1", int, doc="index of the matched GenPart, -1 if none"),
+            genMotherPdgId = Var("userInt('genMotherPdgId')" if isMC else "0", int, doc="pdgId of the mother of the matched gen muon"),
+            genGMotherPdgId = Var("userInt('genGMotherPdgId')" if isMC else "0", int, doc="pdgId of the grandmother of the matched gen muon"),
+            genHFAncestorPdgId = Var("userInt('genHFAncestorPdgId')" if isMC else "0", int, doc="pdgId of the closest charm or beauty hadron ancestor"),
             segmentCompatibility = Var("segmentCompatibility()", float),
             caloCompatibility = Var("caloCompatibility()", float),
 
@@ -326,7 +381,7 @@ def setupTau3Mu(process, isMC):
             innerTrk_ValidFraction = Var("?innerTrack().isNonnull()?innerTrack().validFraction():-99", float),
 
             # --- Combined Quality & Compatibility ---
-            QInnerOuter = Var("combinedQuality().updatedSta", bool), # Spesso usato come proxy per QInnerOuter
+            QInnerOuter = Var("combinedQuality().updatedSta", bool), # often used as a proxy for QInnerOuter
             cQ_uS = Var("combinedQuality().updatedSta", bool),
             cQ_tK = Var("combinedQuality().trkKink", float),
             cQ_gK = Var("combinedQuality().glbKink", float),
@@ -378,11 +433,11 @@ def setupTau3Mu(process, isMC):
     process.triggerTableTau3Mu = cms.EDProducer("myTriggerTableProducer",
         l1Src = cms.InputTag("gtStage2Digis"),
         hltSrc = cms.InputTag("TriggerResults", "", "HLT"),
-        name = cms.string("Trigger"), # Nome della tabella nel ROOT
+        name = cms.string("Trigger"), # name of the table in the output
         doc = cms.string("L1 and HLT bits for Tau3Mu analysis"),
         extension = cms.bool(False),
         l1Seeds = L1_path_list,
-        saveInitial = cms.bool(True),  # salva anche le decisioni L1 prima dei prescale (*_initial)
+        saveInitial = cms.bool(True),  # also save the L1 decisions before prescale (*_initial)
         hltPaths = HLT_path_list
     )
 
@@ -400,6 +455,26 @@ def setupTau3Mu(process, isMC):
             savePtHatMax = cms.bool(True),
     )
 
+    # Per-path trigger matching (MuonTriggerSelector): dR and relative dPt to the matched object of each path
+    for _path in HLT_path_list:
+        setattr(process.TrgMatchMuonTable.variables, _path + "_dR",
+                Var("userFloat('%s_dR')" % _path, float, doc="dR to the matched HLT object of " + _path + " (999 if not matched)"))
+        setattr(process.TrgMatchMuonTable.variables, _path + "_dPt",
+                Var("userFloat('%s_dPt')" % _path, float, doc="(pT_trg - pT_reco)/pT_trg for " + _path + " (999 if not matched)"))
+
+    # BeamSpot table (position and widths) and, for MC, generator / parton-shower weights
+    process.bsTable = beamSpotTable.clone()
+    process.bsTable.variables.x = Var("position().x()", float, doc="BeamSpot center, x coordinate (cm)", precision=-1)
+    process.bsTable.variables.y = Var("position().y()", float, doc="BeamSpot center, y coordinate (cm)", precision=-1)
+    process.bsTable.variables.xError = Var("x0Error()", float, precision=-1)
+    process.bsTable.variables.yError = Var("y0Error()", float, precision=-1)
+    process.bsTable.variables.BeamWidthX = Var("BeamWidthX()", float, precision=-1)
+    process.bsTable.variables.BeamWidthY = Var("BeamWidthY()", float, precision=-1)
+    process.bsTable.variables.dxdz = Var("dxdz()", float, precision=-1)
+    process.bsTable.variables.dydz = Var("dydz()", float, precision=-1)
+    if isMC:
+        process.myGenWeightsTable = genWeightsTable.clone()
+
     # Gen Particle Table: Stores MC truth information (Only if isMC)
     if isMC:
         process.myGenParticleTable = simpleGenParticleFlatTableProducer.clone(
@@ -416,6 +491,10 @@ def setupTau3Mu(process, isMC):
                 pdgId            = Var("pdgId", int),
                 status           = Var("status", int),
                 genPartIdxMother = Var("?numberOfMothers>0?motherRef(0).key():-1", "int16"),
+                vx               = Var("vx", float, doc="production vertex x (cm)"),
+                vy               = Var("vy", float, doc="production vertex y (cm)"),
+                vz               = Var("vz", float, doc="production vertex z (cm)"),
+                statusFlags      = genParticleTable.variables.statusFlags,
             )
         )
 
@@ -451,6 +530,9 @@ def setupTau3Mu(process, isMC):
         process.trackTable
     )
 
-    # Append Gen Table if MC
+    process.tau3muSequence += process.bsTable
+
+    # Append Gen Table and generator weights if MC
     if isMC:
         process.tau3muSequence += process.myGenParticleTable
+        process.tau3muSequence += process.myGenWeightsTable
